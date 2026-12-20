@@ -1,3 +1,4 @@
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { isEInvoiceXml } from './xmlParser';
 
 export type PdfExtractErrorCode =
@@ -45,10 +46,7 @@ async function loadPdfJs(): Promise<PdfJsModule> {
         : import('pdfjs-dist/legacy/build/pdf.mjs'))) as unknown as PdfJsModule;
 
       if (isBrowser && !mod.GlobalWorkerOptions.workerSrc) {
-        mod.GlobalWorkerOptions.workerSrc = new URL(
-          'pdfjs-dist/build/pdf.worker.min.mjs',
-          import.meta.url,
-        ).toString();
+        mod.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       }
       return mod;
     })();
