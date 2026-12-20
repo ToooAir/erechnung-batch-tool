@@ -316,13 +316,17 @@ export function normalizeDate(raw: string): string {
     return `${isoMatch[3]}.${isoMatch[2]}.${isoMatch[1]}`;
   }
 
-  // CII format="102": YYYYMMDD
-  const compactMatch = /^(\d{4})(\d{2})(\d{2})$/.exec(trimmed);
+  // CII format="102" (YYYYMMDD), format="203" (YYYYMMDDHHMM), format="204" (YYYYMMDDHHMMSS)
+  const compactMatch = /^(\d{4})(\d{2})(\d{2})(?:\d{4,6})?$/.exec(trimmed);
   if (compactMatch) {
     return `${compactMatch[3]}.${compactMatch[2]}.${compactMatch[1]}`;
   }
 
   return trimmed;
+}
+
+function normalizeIban(raw: string): string {
+  return raw.replace(/\s+/g, '').toUpperCase();
 }
 
 function parseNumber(raw: string): number | null {
@@ -390,7 +394,7 @@ function parseUbl(
   for (const pm of directChildren(root, 'PaymentMeans')) {
     const candidate = textAt(pm, 'PayeeFinancialAccount', 'ID');
     if (candidate) {
-      iban = candidate;
+      iban = normalizeIban(candidate);
       break;
     }
   }
@@ -547,7 +551,7 @@ function parseCii(
       'IBANID',
     );
     if (candidate) {
-      iban = candidate;
+      iban = normalizeIban(candidate);
       break;
     }
   }

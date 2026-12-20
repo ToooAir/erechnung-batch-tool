@@ -541,3 +541,311 @@ describe('pdfExtractor - ZUGFeRD / Factur-X and error handling', () => {
     }
   });
 });
+
+// --- Real-World German E-Rechnung Quirky Edge-Case Stress Tests (EN 16931 / KoSIT / ZUGFeRD 2.2) ---
+
+describe('xmlParser - German real-world edge-case stress tests', () => {
+  it('Variant 1: Kleinunternehmer (§ 19 UStG) without Percent tag and only Steuernummer (FC)', () => {
+    const kleinunternehmerUbl = `<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+         xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
+         xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2">
+  <cbc:ID>KU-2026-0042</cbc:ID>
+  <cbc:IssueDate>2026-12-10</cbc:IssueDate>
+  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>Max Mustermann Webdesign</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>143/123/45678</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>FC</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:PaymentMeans>
+    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>
+    <cac:PayeeFinancialAccount>
+      <cbc:ID>DE89370400440532013000</cbc:ID>
+    </cac:PayeeFinancialAccount>
+  </cac:PaymentMeans>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="EUR">0.00</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="EUR">850.00</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="EUR">0.00</cbc:TaxAmount>
+      <cac:TaxCategory>
+        <cbc:ID>E</cbc:ID>
+        <cbc:TaxExemptionReason>Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG.</cbc:TaxExemptionReason>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:TaxCategory>
+    </cac:TaxSubtotal>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="EUR">850.00</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="EUR">850.00</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="EUR">850.00</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="EUR">850.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+</Invoice>`;
+
+    const res = parseInvoiceXml(kleinunternehmerUbl, {
+      fileName: 'kleinunternehmer.xml',
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.rows).toHaveLength(1);
+    expect(res.rows[0]).toEqual({
+      fileName: 'kleinunternehmer.xml',
+      format: 'UBL',
+      invoiceNumber: 'KU-2026-0042',
+      invoiceDate: '10.12.2026',
+      sellerName: 'Max Mustermann Webdesign',
+      sellerTaxId: '143/123/45678',
+      currency: 'EUR',
+      netAmount: 850,
+      taxRate: 0,
+      taxAmount: 0,
+      grossAmount: 850,
+      iban: 'DE89370400440532013000',
+    });
+  });
+
+  it('Variant 2: CII with multi-layer LineItem taxes, Skonto/AllowanceCharge, PrepaidAmount, format="203" date, and spaced IBAN', () => {
+    const complexCii = `<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+                          xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+                          xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocument>
+    <ram:ID>SAP-2026/8841</ram:ID>
+    <ram:TypeCode>380</ram:TypeCode>
+    <ram:IssueDateTime>
+      <udt:DateTimeString format="203">202612201430</udt:DateTimeString>
+    </ram:IssueDateTime>
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:SpecifiedLineTradeSettlement>
+        <ram:ApplicableTradeTax>
+          <ram:TypeCode>VAT</ram:TypeCode>
+          <ram:CategoryCode>S</ram:CategoryCode>
+          <ram:RateApplicablePercent>19</ram:RateApplicablePercent>
+        </ram:ApplicableTradeTax>
+        <ram:SpecifiedTradeAllowanceCharge>
+          <ram:ChargeIndicator><udt:Indicator>false</udt:Indicator></ram:ChargeIndicator>
+          <ram:ActualAmount>10.00</ram:ActualAmount>
+        </ram:SpecifiedTradeAllowanceCharge>
+      </ram:SpecifiedLineTradeSettlement>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:SpecifiedLineTradeSettlement>
+        <ram:ApplicableTradeTax>
+          <ram:TypeCode>VAT</ram:TypeCode>
+          <ram:CategoryCode>S</ram:CategoryCode>
+          <ram:RateApplicablePercent>7</ram:RateApplicablePercent>
+        </ram:ApplicableTradeTax>
+      </ram:SpecifiedLineTradeSettlement>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:ApplicableHeaderTradeAgreement>
+      <ram:SellerTradeParty>
+        <ram:Name>Großhandel Südwest GmbH &amp; Co. KG</ram:Name>
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="VA">DE123456789</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+      </ram:SellerTradeParty>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+      <ram:SpecifiedTradeSettlementPaymentMeans>
+        <ram:TypeCode>58</ram:TypeCode>
+        <ram:PayeePartyCreditorFinancialAccount>
+          <ram:IBANID>DE89 3704 0044 0532 0130 00</ram:IBANID>
+        </ram:PayeePartyCreditorFinancialAccount>
+      </ram:SpecifiedTradeSettlementPaymentMeans>
+      <ram:ApplicableTradeTax>
+        <ram:CalculatedAmount>171.00</ram:CalculatedAmount>
+        <ram:TypeCode>VAT</ram:TypeCode>
+        <ram:BasisAmount>900.00</ram:BasisAmount>
+        <ram:CategoryCode>S</ram:CategoryCode>
+        <ram:RateApplicablePercent>19.00</ram:RateApplicablePercent>
+      </ram:ApplicableTradeTax>
+      <ram:SpecifiedTradeAllowanceCharge>
+        <ram:ChargeIndicator><udt:Indicator>false</udt:Indicator></ram:ChargeIndicator>
+        <ram:ActualAmount>100.00</ram:ActualAmount>
+        <ram:Reason>Mengenrabatt</ram:Reason>
+      </ram:SpecifiedTradeAllowanceCharge>
+      <ram:SpecifiedTradePaymentTerms>
+        <ram:Description>#SKONTO#TAGE=14#PROZENT=2.00#</ram:Description>
+      </ram:SpecifiedTradePaymentTerms>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:LineTotalAmount>1000.00</ram:LineTotalAmount>
+        <ram:AllowanceTotalAmount>100.00</ram:AllowanceTotalAmount>
+        <ram:TaxBasisTotalAmount>900.00</ram:TaxBasisTotalAmount>
+        <ram:TaxTotalAmount currencyID="EUR">171.00</ram:TaxTotalAmount>
+        <ram:GrandTotalAmount>1071.00</ram:GrandTotalAmount>
+        <ram:TotalPrepaidAmount>500.00</ram:TotalPrepaidAmount>
+        <ram:DuePayableAmount>571.00</ram:DuePayableAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>`;
+
+    const res = parseInvoiceXml(complexCii, { fileName: 'sap-skonto.xml' });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.rows).toHaveLength(1);
+    expect(res.rows[0]).toEqual({
+      fileName: 'sap-skonto.xml',
+      format: 'CII',
+      invoiceNumber: 'SAP-2026/8841',
+      invoiceDate: '20.12.2026',
+      sellerName: 'Großhandel Südwest GmbH & Co. KG',
+      sellerTaxId: 'DE123456789',
+      currency: 'EUR',
+      netAmount: 900,
+      taxRate: 19,
+      taxAmount: 171,
+      grossAmount: 1071, // GrandTotalAmount preferred over DuePayableAmount (571)
+      iban: 'DE89370400440532013000',
+    });
+  });
+
+  it('Variant 3: UBL with special chars in ID, dual TaxTotal (BT-111 accounting currency), blank PartyName fallback, and 2nd PaymentMeans IBAN', () => {
+    const specialUbl = `<?xml version="1.0" encoding="UTF-8"?>
+<ubl:Invoice xmlns:ubl="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+             xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
+             xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2">
+  <cbc:ID>RE/2026-04#12 &amp; &quot;A&quot;</cbc:ID>
+  <cbc:IssueDate>2026-12-19Z</cbc:IssueDate>
+  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>
+  <cbc:DocumentCurrencyCode>CHF</cbc:DocumentCurrencyCode>
+  <cbc:TaxCurrencyCode>EUR</cbc:TaxCurrencyCode>
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyName>
+        <cbc:Name>   </cbc:Name>
+      </cac:PartyName>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID></cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>CHE-123.456.789 MWST</cbc:CompanyID>
+        <cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>
+      </cac:PartyTaxScheme>
+      <cac:PartyLegalEntity>
+        <cbc:RegistrationName>Alpen Software AG</cbc:RegistrationName>
+      </cac:PartyLegalEntity>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+  <cac:PaymentMeans>
+    <cbc:PaymentMeansCode>48</cbc:PaymentMeansCode>
+  </cac:PaymentMeans>
+  <cac:PaymentMeans>
+    <cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>
+    <cac:PayeeFinancialAccount>
+      <cbc:ID>CH93 0076 2011 6238 5295 7</cbc:ID>
+    </cac:PayeeFinancialAccount>
+  </cac:PaymentMeans>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="CHF">8.10</cbc:TaxAmount>
+    <cac:TaxSubtotal>
+      <cbc:TaxableAmount currencyID="CHF">100.00</cbc:TaxableAmount>
+      <cbc:TaxAmount currencyID="CHF">8.10</cbc:TaxAmount>
+      <cac:TaxCategory><cbc:Percent>8.1</cbc:Percent></cac:TaxCategory>
+    </cac:TaxSubtotal>
+  </cac:TaxTotal>
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="EUR">8.65</cbc:TaxAmount>
+  </cac:TaxTotal>
+  <cac:LegalMonetaryTotal>
+    <cbc:TaxInclusiveAmount currencyID="CHF">108.10</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="CHF">108.10</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+</ubl:Invoice>`;
+
+    const res = parseInvoiceXml(specialUbl, { fileName: 'chf-dual-taxtotal.xml' });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.rows).toHaveLength(1);
+    expect(res.rows[0]).toEqual({
+      fileName: 'chf-dual-taxtotal.xml',
+      format: 'UBL',
+      invoiceNumber: 'RE/2026-04#12 & "A"',
+      invoiceDate: '19.12.2026',
+      sellerName: 'Alpen Software AG',
+      sellerTaxId: 'CHE-123.456.789 MWST',
+      currency: 'CHF',
+      netAmount: 100,
+      taxRate: 8.1,
+      taxAmount: 8.1,
+      grossAmount: 108.1,
+      iban: 'CH9300762011623852957',
+    });
+  });
+
+  it('Variant 4: CII CreditNote (381) with already-negative multi-tax amounts does not double-negate', () => {
+    const negativeCreditCii = `<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
+                          xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+                          xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocument>
+    <ram:ID>ST-2026-005</ram:ID>
+    <ram:TypeCode>381</ram:TypeCode>
+    <ram:IssueDateTime>
+      <udt:DateTimeString format="102">20261220</udt:DateTimeString>
+    </ram:IssueDateTime>
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:ApplicableHeaderTradeAgreement>
+      <ram:SellerTradeParty>
+        <ram:Name>Lexware Demo GmbH</ram:Name>
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="VA">DE999888777</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+      </ram:SellerTradeParty>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>
+      <ram:ApplicableTradeTax>
+        <ram:CalculatedAmount>-19.00</ram:CalculatedAmount>
+        <ram:BasisAmount>-100.00</ram:BasisAmount>
+        <ram:RateApplicablePercent>19</ram:RateApplicablePercent>
+      </ram:ApplicableTradeTax>
+      <ram:ApplicableTradeTax>
+        <ram:CalculatedAmount>-3.50</ram:CalculatedAmount>
+        <ram:BasisAmount>-50.00</ram:BasisAmount>
+        <ram:RateApplicablePercent>7</ram:RateApplicablePercent>
+      </ram:ApplicableTradeTax>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:GrandTotalAmount>-172.50</ram:GrandTotalAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>`;
+
+    const res = parseInvoiceXml(negativeCreditCii, { fileName: 'storno-neg.xml' });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.isCreditNote).toBe(true);
+    expect(res.rows).toHaveLength(2);
+    expect(res.rows[0]).toMatchObject({
+      netAmount: -100,
+      taxRate: 19,
+      taxAmount: -19,
+      grossAmount: -119,
+    });
+    expect(res.rows[1]).toMatchObject({
+      netAmount: -50,
+      taxRate: 7,
+      taxAmount: -3.5,
+      grossAmount: -53.5,
+    });
+  });
+});
