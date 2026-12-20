@@ -5,6 +5,7 @@ import {
   type FileIssue,
 } from './lib/batchProcessor';
 import { EXPORT_HEADERS, exportToCsv, exportToXlsx } from './lib/exporter';
+import { warmupPdfExtractor } from './lib/pdfExtractor';
 import { SAMPLE_INVOICE_FILES } from './lib/sampleInvoices';
 import { parseInvoiceXml, type InvoiceRow } from './lib/xmlParser';
 
@@ -313,7 +314,7 @@ function render(): void {
               ${canExport ? '' : 'disabled'}
               class="inline-flex items-center gap-2 rounded-lg bg-blue-950 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-blue-900/40 disabled:cursor-not-allowed disabled:opacity-45"
             >
-              Als DATEV/Excel-CSV (.csv) herunterladen
+              Als CSV (.csv) herunterladen
             </button>
           </div>
           <button
@@ -331,7 +332,7 @@ function render(): void {
       </main>
 
       <footer class="mx-auto max-w-7xl px-4 pb-10 pt-2 text-center text-xs text-slate-500 sm:px-6 lg:px-8">
-        Verarbeitung erfolgt ausschließlich im Arbeitsspeicher Ihres Browsers (JavaScript / PDF.js / SheetJS). Keine Cookies, kein Tracking, keine Übertragung an Dritte.
+        Kostenloses Browser-Tool ohne Tracking, ohne Cookies und ohne Server-Upload.
       </footer>
     </div>
   `;
@@ -407,3 +408,4 @@ function bindEvents(): void {
 }
 
 render();
+warmupPdfExtractor();

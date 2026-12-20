@@ -33,7 +33,7 @@ function escapeCsvText(raw: string): string {
 }
 
 /**
- * Generates a German-Excel / DATEV-compatible CSV string:
+ * Generates a German-Excel-compatible CSV string:
  * - UTF-8 BOM (\uFEFF)
  * - Semicolon (;) delimiter
  * - Comma (,) decimal separator with 2 fixed decimals

@@ -37,6 +37,20 @@ interface PdfJsModule {
 
 let pdfjsPromise: Promise<PdfJsModule> | null = null;
 
+async function resolveLocalWorkerUrl(): Promise<string> {
+  try {
+    const res = await fetch(pdfWorkerUrl);
+    if (res.ok) {
+      const workerCode = await res.text();
+      const blob = new Blob([workerCode], { type: 'text/javascript' });
+      return URL.createObjectURL(blob);
+    }
+  } catch {
+    // Fallback to direct Vite asset URL if offline or unavailable
+  }
+  return pdfWorkerUrl;
+}
+
 async function loadPdfJs(): Promise<PdfJsModule> {
   if (!pdfjsPromise) {
     pdfjsPromise = (async () => {
@@ -46,12 +60,22 @@ async function loadPdfJs(): Promise<PdfJsModule> {
         : import('pdfjs-dist/legacy/build/pdf.mjs'))) as unknown as PdfJsModule;
 
       if (isBrowser && !mod.GlobalWorkerOptions.workerSrc) {
-        mod.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+        mod.GlobalWorkerOptions.workerSrc = await resolveLocalWorkerUrl();
       }
       return mod;
     })();
   }
   return pdfjsPromise;
+}
+
+/**
+ * Preloads pdfjs-dist and caches its worker as an in-memory blob URL
+ * so PDF extraction continues working even after the browser goes offline.
+ */
+export function warmupPdfExtractor(): void {
+  if (typeof window !== 'undefined') {
+    void loadPdfJs();
+  }
 }
 
 function rankAttachmentName(name: string): number {
